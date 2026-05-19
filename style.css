@@ -864,6 +864,31 @@ body {
   gap: var(--space-xs);
 }
 
+#markSegmentBtn {
+  flex-shrink: 0;
+}
+
+#markSegmentBtn.pending {
+  background: var(--color-warning);
+  color: #000;
+  animation: mark-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes mark-pulse {
+  0%, 100% { box-shadow: var(--shadow-sm); }
+  50% { box-shadow: var(--shadow-md); }
+}
+
+.mark-pending {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: #000;
+  padding: 4px 8px;
+  background: var(--color-warning);
+  border: 2px solid #000;
+}
+
 .time-input {
   width: 88px;
   padding: var(--space-sm);

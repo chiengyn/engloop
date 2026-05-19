@@ -94,16 +94,10 @@
 
       <!-- Create Segment -->
       <div class="create-segment" id="createSegmentForm">
-        <div class="time-input-group">
-          <input type="text" class="time-input" id="segStartInput" placeholder="0:00.00" aria-label="Segment start time">
-          <button class="btn-set-time" id="setStartBtn" data-tooltip="Use current time">📍 Now</button>
-        </div>
-        <span class="separator" style="color: var(--color-text-muted); font-weight: 600;">→</span>
-        <div class="time-input-group">
-          <input type="text" class="time-input" id="segEndInput" placeholder="0:00.00" aria-label="Segment end time">
-          <button class="btn-set-time" id="setEndBtn" data-tooltip="Use current time">📍 Now</button>
-        </div>
-        <button class="btn btn-sm btn-primary" id="addSegmentBtn">+ Add</button>
+        <button class="btn btn-primary" id="markSegmentBtn" data-tooltip="Click to mark the start of a segment; click again to mark the end and add it">
+          <span id="markSegmentLabel">📍 Mark Segment Start</span>
+        </button>
+        <span class="mark-pending hidden" id="markPendingLabel"></span>
       </div>
 
       <!-- Segment List -->

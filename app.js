@@ -23,6 +23,7 @@
     subtitleCues: [],          // [{ start, end, text }]
     subtitleSource: null,      // 'youtube' | 'upload' | null
     subtitleCueIndex: -1,
+    pendingSegmentStart: null,
   };
 
   // --- Segment Colors ---
@@ -54,11 +55,9 @@
     nextSegmentBtn: $('#nextSegmentBtn'),
     speedSlider: $('#speedSlider'),
     speedValue: $('#speedValue'),
-    segStartInput: $('#segStartInput'),
-    segEndInput: $('#segEndInput'),
-    setStartBtn: $('#setStartBtn'),
-    setEndBtn: $('#setEndBtn'),
-    addSegmentBtn: $('#addSegmentBtn'),
+    markSegmentBtn: $('#markSegmentBtn'),
+    markSegmentLabel: $('#markSegmentLabel'),
+    markPendingLabel: $('#markPendingLabel'),
     segmentList: $('#segmentList'),
     segmentEmpty: $('#segmentEmpty'),
     toastContainer: $('#toastContainer'),
@@ -557,34 +556,44 @@
   // Segments
   // ========================================
 
-  function addSegment() {
+  function updateMarkButtonUI() {
+    if (state.pendingSegmentStart !== null) {
+      els.markSegmentBtn.classList.add('pending');
+      els.markSegmentLabel.textContent = '🏁 Mark Segment End';
+      els.markPendingLabel.classList.remove('hidden');
+      els.markPendingLabel.textContent = `Start: ${formatTimePrecise(state.pendingSegmentStart)}`;
+    } else {
+      els.markSegmentBtn.classList.remove('pending');
+      els.markSegmentLabel.textContent = '📍 Mark Segment Start';
+      els.markPendingLabel.classList.add('hidden');
+      els.markPendingLabel.textContent = '';
+    }
+  }
+
+  function markSegment() {
     if (!state.player) {
       showToast('Load a video first!', 'warning');
       return;
     }
 
-    const startText = els.segStartInput.value.trim();
-    const endText = els.segEndInput.value.trim();
+    const now = state.player.getCurrentTime();
 
-    if (!startText || !endText) {
-      showToast('Set both start and end times', 'warning');
+    if (state.pendingSegmentStart === null) {
+      state.pendingSegmentStart = now;
+      updateMarkButtonUI();
+      showToast(`Start marked at ${formatTimePrecise(now)}. Click again to set end.`, 'info');
       return;
     }
 
-    const start = parseTimeInput(startText);
-    const end = parseTimeInput(endText);
+    const start = state.pendingSegmentStart;
+    const end = now;
 
-    if (start === null || end === null) {
-      showToast('Invalid time format. Use M:SS or H:MM:SS', 'error');
+    if (end <= start) {
+      showToast('End must be after start. Keep playing, then click again.', 'warning');
       return;
     }
 
-    if (start >= end) {
-      showToast('Start time must be before end time', 'error');
-      return;
-    }
-
-    if (end > state.duration) {
+    if (state.duration && end > state.duration) {
       showToast('End time exceeds video duration', 'error');
       return;
     }
@@ -597,15 +606,20 @@
       color,
     });
 
+    state.pendingSegmentStart = null;
+    updateMarkButtonUI();
     saveSegmentsToStorage();
     renderTimelineSegments();
     renderSegmentList();
+    showToast(`Segment added: ${formatTimePrecise(start)} → ${formatTimePrecise(end)}`, 'success');
+    playSegment(state.segments.length - 1);
+  }
 
-    // Clear inputs
-    els.segStartInput.value = '';
-    els.segEndInput.value = '';
-
-    showToast('Segment added!', 'success');
+  function cancelPendingSegment() {
+    if (state.pendingSegmentStart === null) return;
+    state.pendingSegmentStart = null;
+    updateMarkButtonUI();
+    showToast('Segment mark cancelled', 'warning');
   }
 
   function deleteSegment(index) {
@@ -958,17 +972,7 @@
   });
 
   // Segment creation
-  els.setStartBtn.addEventListener('click', () => {
-    if (state.player) {
-      els.segStartInput.value = formatTimePrecise(state.player.getCurrentTime());
-    }
-  });
-  els.setEndBtn.addEventListener('click', () => {
-    if (state.player) {
-      els.segEndInput.value = formatTimePrecise(state.player.getCurrentTime());
-    }
-  });
-  els.addSegmentBtn.addEventListener('click', addSegment);
+  els.markSegmentBtn.addEventListener('click', markSegment);
 
   // Timeline click to seek
   els.timeline.addEventListener('click', (e) => {
@@ -1008,6 +1012,7 @@
       case 'Escape':
         e.preventDefault();
         if (state.loopingSegmentIndex >= 0) stopSegmentLoop();
+        else if (state.pendingSegmentStart !== null) cancelPendingSegment();
         break;
     }
   });
