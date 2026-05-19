@@ -59,6 +59,13 @@
     markSegmentLabel: $('#markSegmentLabel'),
     markPendingLabel: $('#markPendingLabel'),
     cancelMarkBtn: $('#cancelMarkBtn'),
+    segmentMenuBtn: $('#segmentMenuBtn'),
+    segmentMenu: $('#segmentMenu'),
+    importSegmentsFileBtn: $('#importSegmentsFileBtn'),
+    importSegmentsClipBtn: $('#importSegmentsClipBtn'),
+    importSegmentsFile: $('#importSegmentsFile'),
+    exportSegmentsFileBtn: $('#exportSegmentsFileBtn'),
+    exportSegmentsClipBtn: $('#exportSegmentsClipBtn'),
     segmentList: $('#segmentList'),
     segmentEmpty: $('#segmentEmpty'),
     toastContainer: $('#toastContainer'),
@@ -863,6 +870,73 @@
     state.activeSegmentIndex = -1;
   }
 
+  function exportSegmentsToJSON() {
+    return JSON.stringify(state.segments, null, 2);
+  }
+
+  function exportSegmentsToFile() {
+    if (!state.segments.length) {
+      showToast('No segments to export', 'warning');
+      return;
+    }
+    const blob = new Blob([exportSegmentsToJSON()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `engloop-segments-${state.videoId || 'unknown'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Segments exported to file', 'success');
+  }
+
+  function exportSegmentsToClipboard() {
+    if (!state.segments.length) {
+      showToast('No segments to export', 'warning');
+      return;
+    }
+    navigator.clipboard.writeText(exportSegmentsToJSON()).then(() => {
+      showToast('Segments copied to clipboard', 'success');
+    }, () => {
+      showToast('Failed to copy to clipboard', 'error');
+    });
+  }
+
+  function importSegmentsFromJSON(json) {
+    let parsed;
+    try {
+      parsed = JSON.parse(json);
+    } catch {
+      showToast('Invalid JSON', 'error');
+      return;
+    }
+    if (!Array.isArray(parsed)) {
+      showToast('Invalid format: expected an array of segments', 'error');
+      return;
+    }
+    const valid = parsed.every(s =>
+      typeof s.start === 'number' && typeof s.end === 'number' && s.end > s.start
+    );
+    if (!valid) {
+      showToast('Invalid segments: each must have numeric start/end with end > start', 'error');
+      return;
+    }
+    parsed.forEach((s, i) => {
+      if (!s.name) s.name = `Segment ${state.segments.length + i + 1}`;
+      if (!s.color) s.color = SEGMENT_COLORS[(state.segments.length + i) % SEGMENT_COLORS.length];
+    });
+    state.segments.push(...parsed);
+    saveSegmentsToStorage();
+    renderTimelineSegments();
+    renderSegmentList();
+    showToast(`Imported ${parsed.length} segment(s)`, 'success');
+  }
+
+  function importSegmentsFromFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => importSegmentsFromJSON(reader.result);
+    reader.readAsText(file);
+  }
+
   // ========================================
   // Utilities
   // ========================================
@@ -978,6 +1052,29 @@
   // Segment creation
   els.markSegmentBtn.addEventListener('click', markSegment);
   els.cancelMarkBtn.addEventListener('click', cancelPendingSegment);
+  // Segment menu dropdown
+  els.segmentMenuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.segmentMenu.classList.toggle('hidden');
+  });
+  document.addEventListener('click', () => els.segmentMenu.classList.add('hidden'));
+  els.segmentMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.segmentMenu.classList.add('hidden');
+  });
+  els.importSegmentsFileBtn.addEventListener('click', () => els.importSegmentsFile.click());
+  els.importSegmentsClipBtn.addEventListener('click', () => {
+    navigator.clipboard.readText().then(
+      text => importSegmentsFromJSON(text),
+      () => showToast('Failed to read clipboard', 'error')
+    );
+  });
+  els.importSegmentsFile.addEventListener('change', (e) => {
+    if (e.target.files[0]) importSegmentsFromFile(e.target.files[0]);
+    e.target.value = '';
+  });
+  els.exportSegmentsFileBtn.addEventListener('click', exportSegmentsToFile);
+  els.exportSegmentsClipBtn.addEventListener('click', exportSegmentsToClipboard);
 
   // Timeline click to seek
   els.timeline.addEventListener('click', (e) => {

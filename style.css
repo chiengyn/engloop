@@ -862,6 +862,50 @@ body {
   flex-wrap: wrap;
 }
 
+.dropdown {
+  position: relative;
+}
+
+.dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 100;
+  min-width: 220px;
+  background: var(--color-surface);
+  border: var(--border-chunky);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+}
+
+.dropdown-menu.hidden {
+  display: none;
+}
+
+.dropdown-item {
+  padding: var(--space-sm) var(--space-md);
+  background: none;
+  border: none;
+  text-align: left;
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.dropdown-item:hover {
+  background: var(--color-accent);
+  color: #000;
+}
+
+.dropdown-item + .dropdown-item {
+  border-top: var(--border-thin);
+}
+
 .time-input-group {
   display: flex;
   align-items: center;

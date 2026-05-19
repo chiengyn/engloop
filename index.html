@@ -90,6 +90,16 @@
     <div class="card segments-section">
       <div class="flex-between">
         <span class="card-title"><span class="icon">✂️</span> Segments</span>
+        <div class="dropdown" id="segmentMenuDropdown">
+          <button class="btn btn-icon btn-sm" id="segmentMenuBtn" aria-label="Segment options">⋮</button>
+          <div class="dropdown-menu hidden" id="segmentMenu">
+            <button class="dropdown-item" id="importSegmentsFileBtn">📥 Import from File</button>
+            <button class="dropdown-item" id="importSegmentsClipBtn">📋 Import from Clipboard</button>
+            <button class="dropdown-item" id="exportSegmentsFileBtn">📤 Export to File</button>
+            <button class="dropdown-item" id="exportSegmentsClipBtn">📋 Copy to Clipboard</button>
+          </div>
+          <input type="file" id="importSegmentsFile" accept=".json" class="hidden">
+        </div>
       </div>
 
       <!-- Create Segment -->
