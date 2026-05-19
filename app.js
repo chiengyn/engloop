@@ -960,4 +960,64 @@
   // Initialize speed display
   setSpeed(1);
 
+  // --- Column resize via custom handle ---
+  (function initResizeHandle() {
+    const handle = document.getElementById('resizeHandle');
+    const main = document.querySelector('.video-row-main');
+    const row = document.querySelector('.video-row');
+    if (!handle || !main || !row) return;
+
+    let dragging = false;
+
+    function onMove(clientX) {
+      const rowRect = row.getBoundingClientRect();
+      const cs = getComputedStyle(row);
+      const padLeft = parseFloat(cs.paddingLeft) || 0;
+      const padRight = parseFloat(cs.paddingRight) || 0;
+      const gap = parseFloat(cs.columnGap || cs.gap) || 16;
+      const handleW = handle.getBoundingClientRect().width;
+
+      const rowInner = rowRect.width - padLeft - padRight;
+      const minLeft = 360;
+      const minRight = 240;
+      const maxLeft = rowInner - handleW - gap * 2 - minRight;
+
+      let newWidth = clientX - rowRect.left - padLeft;
+      newWidth = Math.max(minLeft, Math.min(maxLeft, newWidth));
+      main.style.width = `${newWidth}px`;
+    }
+
+    handle.addEventListener('mousedown', (e) => {
+      dragging = true;
+      handle.classList.add('dragging');
+      document.body.style.cursor = 'ew-resize';
+      document.body.style.userSelect = 'none';
+      e.preventDefault();
+    });
+    handle.addEventListener('touchstart', (e) => {
+      dragging = true;
+      handle.classList.add('dragging');
+    }, { passive: true });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      onMove(e.clientX);
+    });
+    document.addEventListener('touchmove', (e) => {
+      if (!dragging || !e.touches[0]) return;
+      onMove(e.touches[0].clientX);
+    }, { passive: true });
+
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('dragging');
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    }
+    document.addEventListener('mouseup', endDrag);
+    document.addEventListener('touchend', endDrag);
+    document.addEventListener('touchcancel', endDrag);
+  })();
+
 })();
