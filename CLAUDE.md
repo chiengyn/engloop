@@ -19,13 +19,13 @@ There is no build, install, or test command. To try changes, open `index.html` d
 ## Architecture notes
 
 - **Single IIFE in `app.js`.** All state lives on one `state` object at the top. DOM handles are cached in `els`. There are no modules — keep it that way unless explicitly asked to introduce a build step.
-- **Update loop runs at 100ms** (`startUpdateLoop` → `updateTick`). It drives the timeline playhead, AB-loop snap-back, segment-loop snap-back, and active-segment highlighting. New time-dependent behaviors should live in `updateTick`, not new intervals.
+- **Update loop runs at 100ms** (`startUpdateLoop` → `updateTick`). It drives the timeline playhead, segment-loop snap-back, active-segment highlighting, and subtitle-cue updates. New time-dependent behaviors should live in `updateTick`, not new intervals.
 - **YouTube IFrame API** is loaded async; `window.onYouTubeIframeAPIReady` is the entry point. The player is created lazily on first **Load** click via `loadVideo()`.
 - **Persistence** is `localStorage` only:
   - `engloop_lastVideoId` — the most recently loaded video ID
   - `engloop_segments_<videoId>` — per-video segment array (JSON)
 - **Segments** are plain `{ name, start, end, color }`. Colors cycle through `SEGMENT_COLORS` by index.
-- **Two looping modes** — AB loop (`state.abLoop`) and segment loop (`state.loopingSegmentIndex`) — are mutually exclusive in practice; starting one cancels the other. Preserve that invariant.
+- **Segment loop** is the only looping mode (`state.loopingSegmentIndex`); `Esc` cancels it.
 - **Keyboard shortcuts** are bound globally but bail out when the event target is an `INPUT` or `TEXTAREA`. Add new shortcuts to the `keydown` switch in `app.js`.
 
 ## Styling

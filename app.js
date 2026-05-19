@@ -18,7 +18,6 @@
     loopingSegmentIndex: -1,
     loopCount: 0,       // 0 = infinite
     loopCurrent: 0,
-    abLoop: { a: null, b: null, active: false },
     subtitlesEnabled: true,
     updateInterval: null,
     subtitleCues: [],          // [{ start, end, text }]
@@ -39,6 +38,7 @@
   const els = {
     urlInput: $('#urlInput'),
     loadBtn: $('#loadBtn'),
+    videoRow: document.querySelector('.video-row'),
     videoWrapper: $('#videoWrapper'),
     videoPlaceholder: $('#videoPlaceholder'),
     playerContainer: $('#playerContainer'),
@@ -54,12 +54,6 @@
     nextSegmentBtn: $('#nextSegmentBtn'),
     speedSlider: $('#speedSlider'),
     speedValue: $('#speedValue'),
-    setABtn: $('#setABtn'),
-    setBBtn: $('#setBBtn'),
-    cancelABBtn: $('#cancelABBtn'),
-    abLoopIndicator: $('#abLoopIndicator'),
-    abPointA: $('#abPointA'),
-    abPointB: $('#abPointB'),
     segStartInput: $('#segStartInput'),
     segEndInput: $('#segEndInput'),
     setStartBtn: $('#setStartBtn'),
@@ -127,6 +121,11 @@
     }
 
     els.videoPlaceholder.classList.add('hidden');
+
+    // Center the video row in the viewport
+    if (els.videoRow) {
+      els.videoRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
 
     // Create new player div
     els.playerContainer.innerHTML = '<div id="ytPlayer"></div>';
@@ -214,13 +213,6 @@
     const progress = (currentTime / duration) * 100;
     els.timelineProgress.style.width = `${progress}%`;
     els.timelinePlayhead.style.left = `${progress}%`;
-
-    // AB Loop check
-    if (state.abLoop.active && state.abLoop.a !== null && state.abLoop.b !== null) {
-      if (currentTime >= state.abLoop.b) {
-        state.player.seekTo(state.abLoop.a, true);
-      }
-    }
 
     // Segment loop check
     if (state.loopingSegmentIndex >= 0) {
@@ -562,54 +554,6 @@
   }
 
   // ========================================
-  // AB Loop
-  // ========================================
-
-  function setLoopPointA() {
-    if (!state.player) return;
-    state.abLoop.a = state.player.getCurrentTime();
-    els.abPointA.textContent = `A: ${formatTime(state.abLoop.a)}`;
-    els.setABtn.classList.add('active');
-    showToast(`Loop point A set at ${formatTime(state.abLoop.a)}`, 'info');
-
-    if (state.abLoop.b !== null && state.abLoop.a < state.abLoop.b) {
-      activateABLoop();
-    }
-  }
-
-  function setLoopPointB() {
-    if (!state.player) return;
-    state.abLoop.b = state.player.getCurrentTime();
-    els.abPointB.textContent = `B: ${formatTime(state.abLoop.b)}`;
-    els.setBBtn.classList.add('active');
-    showToast(`Loop point B set at ${formatTime(state.abLoop.b)}`, 'info');
-
-    if (state.abLoop.a !== null && state.abLoop.a < state.abLoop.b) {
-      activateABLoop();
-    }
-  }
-
-  function activateABLoop() {
-    state.abLoop.active = true;
-    els.abLoopIndicator.classList.add('active');
-    els.cancelABBtn.classList.remove('hidden');
-    state.player.seekTo(state.abLoop.a, true);
-    if (!state.isPlaying) state.player.playVideo();
-    showToast('A/B Loop active!', 'success');
-  }
-
-  function cancelABLoop() {
-    state.abLoop = { a: null, b: null, active: false };
-    els.abLoopIndicator.classList.remove('active');
-    els.cancelABBtn.classList.add('hidden');
-    els.setABtn.classList.remove('active');
-    els.setBBtn.classList.remove('active');
-    els.abPointA.textContent = 'A: --:--';
-    els.abPointB.textContent = 'B: --:--';
-    showToast('A/B Loop cancelled', 'warning');
-  }
-
-  // ========================================
   // Segments
   // ========================================
 
@@ -685,7 +629,6 @@
   function startSegmentLoop(index, count = 0) {
     // Stop any existing loops
     stopSegmentLoop();
-    cancelABLoop();
 
     state.loopingSegmentIndex = index;
     state.loopCount = count;
@@ -959,11 +902,6 @@
     });
   });
 
-  // AB Loop
-  els.setABtn.addEventListener('click', setLoopPointA);
-  els.setBBtn.addEventListener('click', setLoopPointB);
-  els.cancelABBtn.addEventListener('click', cancelABLoop);
-
   // Segment creation
   els.setStartBtn.addEventListener('click', () => {
     if (state.player) {
@@ -1012,19 +950,8 @@
         e.preventDefault();
         skip(5);
         break;
-      case 'a':
-      case 'A':
-        e.preventDefault();
-        setLoopPointA();
-        break;
-      case 'b':
-      case 'B':
-        e.preventDefault();
-        setLoopPointB();
-        break;
       case 'Escape':
         e.preventDefault();
-        cancelABLoop();
         if (state.loopingSegmentIndex >= 0) stopSegmentLoop();
         break;
     }

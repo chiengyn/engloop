@@ -123,6 +123,54 @@ body {
   z-index: 1;
 }
 
+/* --- Video + Segments Row (full-bleed) --- */
+.video-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: var(--space-md);
+  align-items: start;
+  /* break out of the centered container */
+  width: 100vw;
+  position: relative;
+  left: 50%;
+  margin-left: -50vw;
+  margin-top: var(--space-2xl);
+  padding-left: var(--space-xl);
+  padding-right: var(--space-xl);
+  box-sizing: border-box;
+}
+
+.video-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.video-row-main .card + .card {
+  margin-top: 0;
+}
+
+.video-row .segments-section {
+  margin-top: 0;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.video-row .segments-section .segment-list {
+  max-height: none;
+  flex: 1;
+}
+
+@media (max-width: 900px) {
+  .video-row {
+    grid-template-columns: 1fr;
+    padding-left: var(--space-md);
+    padding-right: var(--space-md);
+  }
+}
+
 /* --- Header --- */
 .app-header {
   text-align: center;
@@ -563,34 +611,6 @@ body {
 
 .loop-count-input:focus {
   background: var(--color-warning);
-}
-
-/* --- AB Loop Indicator --- */
-.ab-loop-indicator {
-  display: none;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
-  background: var(--color-purple);
-  border: var(--border-thick);
-  box-shadow: var(--shadow-sm);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  color: #000;
-  text-transform: uppercase;
-}
-
-.ab-loop-indicator.active {
-  display: flex;
-}
-
-.ab-point {
-  padding: 2px var(--space-sm);
-  background: #fff;
-  border: 2px solid #000;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: var(--font-size-xs);
 }
 
 /* --- Segment List --- */

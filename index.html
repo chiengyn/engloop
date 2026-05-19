@@ -28,57 +28,92 @@
     </div>
   </div>
 
-  <!-- Player Section -->
-  <div class="card player-section" id="playerSection">
-    <div class="video-wrapper" id="videoWrapper">
-      <div class="video-placeholder" id="videoPlaceholder">
-        <div class="placeholder-icon">🎬</div>
-        <p>Paste a YouTube URL above to get started</p>
-      </div>
-      <div id="playerContainer"></div>
-    </div>
-
-    <!-- Timeline -->
-    <div class="mt-md">
-      <div class="timeline-container" id="timeline">
-        <div class="timeline-progress" id="timelineProgress"></div>
-        <div class="timeline-playhead" id="timelinePlayhead"></div>
-        <!-- Segments will be rendered here -->
-      </div>
-      <div class="timeline-time">
-        <span id="currentTime">0:00</span>
-        <span id="totalTime">0:00</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- Subtitle Panel (separate from YouTube's overlay) -->
-  <div class="card subtitle-section" id="subtitleSection">
-    <details id="subtitleDetails">
-      <summary class="card-title" style="cursor:pointer; margin-bottom: 0;">
-        <span class="icon">💬</span> Subtitles
-        <span class="subtitle-summary-badge" id="subtitleSummaryBadge">off</span>
-      </summary>
-      <div class="subtitle-body mt-md">
-        <div class="flex-between mb-md">
-          <div class="subtitle-controls gap-sm">
-            <button class="btn btn-sm btn-secondary" id="fetchSubBtn" data-tooltip="Fetch from YouTube">⤓ Fetch</button>
-            <label class="btn btn-sm btn-secondary" for="subFileInput" data-tooltip="Upload SRT or VTT">📁 Upload</label>
-            <input type="file" id="subFileInput" accept=".srt,.vtt,.txt" hidden>
-            <button class="btn btn-sm btn-danger hidden" id="clearSubBtn">✕ Clear</button>
+  <!-- Video + Subtitle (left) | Segments (right) -->
+  <div class="video-row">
+    <div class="video-row-main">
+      <!-- Player Section -->
+      <div class="card player-section" id="playerSection">
+        <div class="video-wrapper" id="videoWrapper">
+          <div class="video-placeholder" id="videoPlaceholder">
+            <div class="placeholder-icon">🎬</div>
+            <p>Paste a YouTube URL above to get started</p>
           </div>
-          <div class="subtitle-status" id="subtitleStatus">No subtitle track loaded — fetch from YouTube or upload an SRT/VTT file.</div>
+          <div id="playerContainer"></div>
         </div>
-        <div class="subtitle-display" id="subtitleDisplay">
-          <div class="subtitle-cue" id="subtitleCue"></div>
-          <div class="subtitle-cue-next" id="subtitleCueNext"></div>
+
+        <!-- Timeline -->
+        <div class="mt-md">
+          <div class="timeline-container" id="timeline">
+            <div class="timeline-progress" id="timelineProgress"></div>
+            <div class="timeline-playhead" id="timelinePlayhead"></div>
+            <!-- Segments will be rendered here -->
+          </div>
+          <div class="timeline-time">
+            <span id="currentTime">0:00</span>
+            <span id="totalTime">0:00</span>
+          </div>
         </div>
       </div>
-    </details>
+
+      <!-- Subtitle Panel (separate from YouTube's overlay) -->
+      <div class="card subtitle-section" id="subtitleSection">
+        <details id="subtitleDetails">
+          <summary class="card-title" style="cursor:pointer; margin-bottom: 0;">
+            <span class="icon">💬</span> Subtitles
+            <span class="subtitle-summary-badge" id="subtitleSummaryBadge">off</span>
+          </summary>
+          <div class="subtitle-body mt-md">
+            <div class="flex-between mb-md">
+              <div class="subtitle-controls gap-sm">
+                <button class="btn btn-sm btn-secondary" id="fetchSubBtn" data-tooltip="Fetch from YouTube">⤓ Fetch</button>
+                <label class="btn btn-sm btn-secondary" for="subFileInput" data-tooltip="Upload SRT or VTT">📁 Upload</label>
+                <input type="file" id="subFileInput" accept=".srt,.vtt,.txt" hidden>
+                <button class="btn btn-sm btn-danger hidden" id="clearSubBtn">✕ Clear</button>
+              </div>
+              <div class="subtitle-status" id="subtitleStatus">No subtitle track loaded — fetch from YouTube or upload an SRT/VTT file.</div>
+            </div>
+            <div class="subtitle-display" id="subtitleDisplay">
+              <div class="subtitle-cue" id="subtitleCue"></div>
+              <div class="subtitle-cue-next" id="subtitleCueNext"></div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- Segments (right of video) -->
+    <div class="card segments-section">
+      <div class="flex-between">
+        <span class="card-title"><span class="icon">✂️</span> Segments</span>
+      </div>
+
+      <!-- Create Segment -->
+      <div class="create-segment" id="createSegmentForm">
+        <div class="time-input-group">
+          <input type="text" class="time-input" id="segStartInput" placeholder="0:00" aria-label="Segment start time">
+          <button class="btn-set-time" id="setStartBtn" data-tooltip="Use current time">📍 Now</button>
+        </div>
+        <span class="separator" style="color: var(--color-text-muted); font-weight: 600;">→</span>
+        <div class="time-input-group">
+          <input type="text" class="time-input" id="segEndInput" placeholder="0:00" aria-label="Segment end time">
+          <button class="btn-set-time" id="setEndBtn" data-tooltip="Use current time">📍 Now</button>
+        </div>
+        <button class="btn btn-sm btn-primary" id="addSegmentBtn">+ Add</button>
+      </div>
+
+      <!-- Segment List -->
+      <div class="segment-list" id="segmentList">
+        <div class="segment-empty" id="segmentEmpty">
+          <div class="empty-icon">✂️</div>
+          <p>No segments yet</p>
+          <span class="hint">Set start & end times above to create your first segment</span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Controls Section -->
-  <div class="two-col controls-section">
+  <div class="controls-section">
 
     <!-- Playback & Speed -->
     <div class="card" style="margin-top: 16px;">
@@ -111,54 +146,6 @@
         <span class="speed-value" id="speedValue">1.00×</span>
       </div>
 
-      <!-- AB Loop -->
-      <div class="mt-md">
-        <div class="flex-between mb-md">
-          <span class="card-title" style="margin-bottom:0"><span class="icon">🔁</span> A/B Loop</span>
-          <div class="loop-controls gap-sm">
-            <button class="btn btn-sm btn-secondary" id="setABtn">Set A</button>
-            <button class="btn btn-sm btn-secondary" id="setBBtn">Set B</button>
-            <button class="btn btn-sm btn-danger hidden" id="cancelABBtn">✕ Cancel</button>
-          </div>
-        </div>
-        <div class="ab-loop-indicator" id="abLoopIndicator">
-          <span>🔄 Looping</span>
-          <span class="ab-point" id="abPointA">A: --:--</span>
-          <span>→</span>
-          <span class="ab-point" id="abPointB">B: --:--</span>
-          <span style="margin-left:auto; font-size: var(--font-size-xs); color: var(--color-text-muted);">Press <strong>Esc</strong> to cancel</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Segments -->
-    <div class="card segments-section">
-      <div class="flex-between">
-        <span class="card-title"><span class="icon">✂️</span> Segments</span>
-      </div>
-
-      <!-- Create Segment -->
-      <div class="create-segment" id="createSegmentForm">
-        <div class="time-input-group">
-          <input type="text" class="time-input" id="segStartInput" placeholder="0:00" aria-label="Segment start time">
-          <button class="btn-set-time" id="setStartBtn" data-tooltip="Use current time">📍 Now</button>
-        </div>
-        <span class="separator" style="color: var(--color-text-muted); font-weight: 600;">→</span>
-        <div class="time-input-group">
-          <input type="text" class="time-input" id="segEndInput" placeholder="0:00" aria-label="Segment end time">
-          <button class="btn-set-time" id="setEndBtn" data-tooltip="Use current time">📍 Now</button>
-        </div>
-        <button class="btn btn-sm btn-primary" id="addSegmentBtn">+ Add</button>
-      </div>
-
-      <!-- Segment List -->
-      <div class="segment-list" id="segmentList">
-        <div class="segment-empty" id="segmentEmpty">
-          <div class="empty-icon">✂️</div>
-          <p>No segments yet</p>
-          <span class="hint">Set start & end times above to create your first segment</span>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -172,8 +159,6 @@
         <div class="shortcut-item"><span class="shortcut-key">]</span> Speed up</div>
         <div class="shortcut-item"><span class="shortcut-key">←</span> Back 5s</div>
         <div class="shortcut-item"><span class="shortcut-key">→</span> Forward 5s</div>
-        <div class="shortcut-item"><span class="shortcut-key">A</span> Set loop A</div>
-        <div class="shortcut-item"><span class="shortcut-key">B</span> Set loop B</div>
         <div class="shortcut-item"><span class="shortcut-key">Esc</span> Cancel loop</div>
       </div>
     </details>
