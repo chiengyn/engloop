@@ -58,6 +58,7 @@
     markSegmentBtn: $('#markSegmentBtn'),
     markSegmentLabel: $('#markSegmentLabel'),
     markPendingLabel: $('#markPendingLabel'),
+    cancelMarkBtn: $('#cancelMarkBtn'),
     segmentList: $('#segmentList'),
     segmentEmpty: $('#segmentEmpty'),
     toastContainer: $('#toastContainer'),
@@ -563,11 +564,13 @@
       els.markSegmentLabel.textContent = '🏁 Mark Segment End';
       els.markPendingLabel.classList.remove('hidden');
       els.markPendingLabel.textContent = `Start: ${formatTimePrecise(state.pendingSegmentStart)}`;
+      els.cancelMarkBtn.classList.remove('hidden');
     } else {
       els.markSegmentBtn.classList.remove('pending');
       els.markSegmentLabel.textContent = '📍 Mark Segment Start';
       els.markPendingLabel.classList.add('hidden');
       els.markPendingLabel.textContent = '';
+      els.cancelMarkBtn.classList.add('hidden');
     }
   }
 
@@ -974,6 +977,7 @@
 
   // Segment creation
   els.markSegmentBtn.addEventListener('click', markSegment);
+  els.cancelMarkBtn.addEventListener('click', cancelPendingSegment);
 
   // Timeline click to seek
   els.timeline.addEventListener('click', (e) => {

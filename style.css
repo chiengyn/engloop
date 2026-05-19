@@ -361,6 +361,17 @@ body {
   color: #000;
 }
 
+.btn-cancel {
+  background: #fff;
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.btn-cancel:hover {
+  background: var(--color-danger);
+  color: #fff;
+}
+
 .btn-secondary {
   background: #fff;
   color: #000;
