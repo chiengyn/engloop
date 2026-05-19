@@ -21,6 +21,9 @@
     abLoop: { a: null, b: null, active: false },
     subtitlesEnabled: true,
     updateInterval: null,
+    subtitleCues: [],          // [{ start, end, text }]
+    subtitleSource: null,      // 'youtube' | 'upload' | null
+    subtitleCueIndex: -1,
   };
 
   // --- Segment Colors ---
@@ -65,6 +68,14 @@
     segmentList: $('#segmentList'),
     segmentEmpty: $('#segmentEmpty'),
     toastContainer: $('#toastContainer'),
+    fetchSubBtn: $('#fetchSubBtn'),
+    subFileInput: $('#subFileInput'),
+    clearSubBtn: $('#clearSubBtn'),
+    subtitleStatus: $('#subtitleStatus'),
+    subtitleCue: $('#subtitleCue'),
+    subtitleCueNext: $('#subtitleCueNext'),
+    subtitleDetails: $('#subtitleDetails'),
+    subtitleSummaryBadge: $('#subtitleSummaryBadge'),
   };
 
   // ========================================
@@ -107,6 +118,7 @@
     state.videoId = videoId;
     localStorage.setItem('engloop_lastVideoId', videoId);
     loadSegmentsFromStorage();
+    setSubtitleCues([], null);
 
     // Destroy existing player
     if (state.player) {
@@ -228,6 +240,9 @@
 
     // Highlight active segment
     updateActiveSegment(currentTime);
+
+    // Update separate subtitle display
+    updateSubtitleDisplay(currentTime);
   }
 
   function updateActiveSegment(time) {
@@ -296,6 +311,219 @@
     } catch (e) {
       // Ignore
     }
+  }
+
+  // ========================================
+  // Separate Subtitle Panel
+  // ========================================
+
+  function setSubtitleStatus(text) {
+    els.subtitleStatus.textContent = text;
+  }
+
+  function setSubtitleCues(cues, source) {
+    state.subtitleCues = cues;
+    state.subtitleSource = source;
+    state.subtitleCueIndex = -1;
+    els.subtitleCue.textContent = '';
+    els.subtitleCueNext.textContent = '';
+    if (cues.length > 0) {
+      els.clearSubBtn.classList.remove('hidden');
+      setSubtitleStatus(`${cues.length} cues · source: ${source}`);
+      els.subtitleSummaryBadge.textContent = source;
+      els.subtitleSummaryBadge.classList.add('on');
+    } else {
+      els.clearSubBtn.classList.add('hidden');
+      setSubtitleStatus('No subtitle track loaded — fetch from YouTube or upload an SRT/VTT file.');
+      els.subtitleSummaryBadge.textContent = 'off';
+      els.subtitleSummaryBadge.classList.remove('on');
+    }
+  }
+
+  function clearSubtitles() {
+    setSubtitleCues([], null);
+  }
+
+  function updateSubtitleDisplay(time) {
+    const cues = state.subtitleCues;
+    if (cues.length === 0) return;
+
+    let idx = state.subtitleCueIndex;
+    // Re-scan if current index doesn't match (handles seeking)
+    if (idx < 0 || idx >= cues.length || time < cues[idx].start || time >= cues[idx].end) {
+      idx = -1;
+      // Binary search would be nicer; linear is fine for typical track sizes
+      for (let i = 0; i < cues.length; i++) {
+        if (time >= cues[i].start && time < cues[i].end) {
+          idx = i;
+          break;
+        }
+      }
+      if (idx !== state.subtitleCueIndex) {
+        state.subtitleCueIndex = idx;
+        if (idx >= 0) {
+          els.subtitleCue.textContent = cues[idx].text;
+          els.subtitleCueNext.textContent = cues[idx + 1] ? cues[idx + 1].text : '';
+        } else {
+          // No cue at current time; show upcoming cue dimmed
+          const upcoming = cues.find(c => c.start > time);
+          els.subtitleCue.textContent = '';
+          els.subtitleCueNext.textContent = upcoming ? upcoming.text : '';
+        }
+      }
+    }
+  }
+
+  // --- Fetch from YouTube timedtext ---
+  async function fetchYouTubeSubtitles() {
+    if (!state.videoId) {
+      showToast('Load a video first!', 'warning');
+      return;
+    }
+    setSubtitleStatus('Fetching…');
+
+    const variants = [
+      `https://www.youtube.com/api/timedtext?lang=en&v=${state.videoId}&fmt=json3`,
+      `https://www.youtube.com/api/timedtext?lang=en&v=${state.videoId}`,
+      `https://www.youtube.com/api/timedtext?lang=en-US&v=${state.videoId}&fmt=json3`,
+      `https://video.google.com/timedtext?lang=en&v=${state.videoId}`,
+    ];
+
+    for (const url of variants) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const text = await res.text();
+        if (!text.trim()) continue;
+        let cues = null;
+        if (url.includes('fmt=json3')) {
+          cues = parseJson3(text);
+        } else {
+          cues = parseTimedtextXml(text);
+        }
+        if (cues && cues.length > 0) {
+          setSubtitleCues(cues, 'youtube');
+          showToast(`Loaded ${cues.length} subtitle cues from YouTube`, 'success');
+          return;
+        }
+      } catch (e) {
+        // CORS or network — try next variant
+      }
+    }
+
+    setSubtitleStatus('Fetch failed — try uploading an SRT/VTT file instead.');
+    showToast('Could not fetch subtitles (CORS or no English track). Upload an SRT/VTT instead.', 'error');
+  }
+
+  function parseJson3(text) {
+    try {
+      const data = JSON.parse(text);
+      if (!data.events) return [];
+      const cues = [];
+      for (const ev of data.events) {
+        if (!ev.segs) continue;
+        const txt = ev.segs.map(s => s.utf8 || '').join('').replace(/\n/g, ' ').trim();
+        if (!txt) continue;
+        const start = (ev.tStartMs || 0) / 1000;
+        const end = start + (ev.dDurationMs || 0) / 1000;
+        cues.push({ start, end, text: txt });
+      }
+      return cues;
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function parseTimedtextXml(text) {
+    try {
+      const doc = new DOMParser().parseFromString(text, 'text/xml');
+      const nodes = doc.querySelectorAll('text');
+      const cues = [];
+      nodes.forEach(n => {
+        const start = parseFloat(n.getAttribute('start') || '0');
+        const dur = parseFloat(n.getAttribute('dur') || '0');
+        const raw = (n.textContent || '')
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/\n/g, ' ')
+          .trim();
+        if (raw) cues.push({ start, end: start + dur, text: raw });
+      });
+      return cues;
+    } catch (e) {
+      return [];
+    }
+  }
+
+  // --- SRT / VTT upload ---
+  function handleSubFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || '');
+      const isVtt = /^WEBVTT/m.test(text) || /\.vtt$/i.test(file.name);
+      const cues = isVtt ? parseVtt(text) : parseSrt(text);
+      if (cues.length === 0) {
+        showToast('Could not parse subtitle file', 'error');
+        return;
+      }
+      setSubtitleCues(cues, 'upload');
+      showToast(`Loaded ${cues.length} cues from ${file.name}`, 'success');
+    };
+    reader.readAsText(file);
+  }
+
+  function parseTimestamp(str) {
+    // "HH:MM:SS,mmm" or "HH:MM:SS.mmm" or "MM:SS.mmm"
+    const m = str.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})$/);
+    if (!m) return null;
+    const h = parseInt(m[1] || '0', 10);
+    const min = parseInt(m[2], 10);
+    const s = parseInt(m[3], 10);
+    const ms = parseInt(m[4].padEnd(3, '0'), 10);
+    return h * 3600 + min * 60 + s + ms / 1000;
+  }
+
+  function parseSrt(text) {
+    const cues = [];
+    const blocks = text.replace(/\r/g, '').split(/\n\n+/);
+    for (const block of blocks) {
+      const lines = block.split('\n').filter(Boolean);
+      if (lines.length < 2) continue;
+      // Skip optional numeric index
+      let i = 0;
+      if (/^\d+$/.test(lines[0].trim())) i = 1;
+      const timing = lines[i];
+      if (!timing || !timing.includes('-->')) continue;
+      const [a, b] = timing.split('-->').map(s => s.trim());
+      const start = parseTimestamp(a);
+      const end = parseTimestamp(b);
+      if (start === null || end === null) continue;
+      const body = lines.slice(i + 1).join(' ').replace(/<[^>]+>/g, '').trim();
+      if (body) cues.push({ start, end, text: body });
+    }
+    return cues;
+  }
+
+  function parseVtt(text) {
+    const cues = [];
+    const stripped = text.replace(/\r/g, '').replace(/^WEBVTT.*\n/, '');
+    const blocks = stripped.split(/\n\n+/);
+    for (const block of blocks) {
+      const lines = block.split('\n').filter(Boolean);
+      const timingIdx = lines.findIndex(l => l.includes('-->'));
+      if (timingIdx === -1) continue;
+      const timing = lines[timingIdx].split(/\s+/);
+      const start = parseTimestamp(timing[0]);
+      const end = parseTimestamp(timing[2]);
+      if (start === null || end === null) continue;
+      const body = lines.slice(timingIdx + 1).join(' ').replace(/<[^>]+>/g, '').trim();
+      if (body) cues.push({ start, end, text: body });
+    }
+    return cues;
   }
 
   // ========================================
@@ -691,6 +919,20 @@
   // ========================================
   // Event Listeners
   // ========================================
+
+  // Subtitle panel — restore + persist open/closed preference
+  els.subtitleDetails.open = localStorage.getItem('engloop_subtitleOpen') !== '0';
+  els.subtitleDetails.addEventListener('toggle', () => {
+    localStorage.setItem('engloop_subtitleOpen', els.subtitleDetails.open ? '1' : '0');
+  });
+
+  els.fetchSubBtn.addEventListener('click', fetchYouTubeSubtitles);
+  els.subFileInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    handleSubFile(file);
+    e.target.value = '';
+  });
+  els.clearSubBtn.addEventListener('click', clearSubtitles);
 
   // Load video
   els.loadBtn.addEventListener('click', loadVideo);
