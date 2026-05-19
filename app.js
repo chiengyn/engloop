@@ -255,6 +255,7 @@
       // Update segment list
       $$('.segment-item').forEach((el, i) => {
         el.classList.toggle('active', i === foundIndex);
+        if (i === foundIndex) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       });
     }
   }
@@ -1078,6 +1079,19 @@
     document.addEventListener('mouseup', endDrag);
     document.addEventListener('touchend', endDrag);
     document.addEventListener('touchcancel', endDrag);
+  })();
+
+  // --- Sync segments-section height to player section ---
+  (function initSegmentsHeightSync() {
+    const playerSection = document.querySelector('.player-section');
+    const segmentsSection = document.querySelector('.segments-section');
+    if (!playerSection || !segmentsSection || !window.ResizeObserver) return;
+    const ro = new ResizeObserver(entries => {
+      segmentsSection.style.maxHeight = entries[0].borderBoxSize
+        ? entries[0].borderBoxSize[0].blockSize + 'px'
+        : playerSection.getBoundingClientRect().height + 'px';
+    });
+    ro.observe(playerSection);
   })();
 
 })();

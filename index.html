@@ -53,31 +53,31 @@
             <span id="totalTime">0:00</span>
           </div>
         </div>
-      </div>
 
-      <!-- Subtitle Panel (separate from YouTube's overlay) -->
-      <div class="card subtitle-section" id="subtitleSection">
-        <details id="subtitleDetails">
-          <summary class="card-title" style="cursor:pointer; margin-bottom: 0;">
-            <span class="icon">💬</span> Subtitles
-            <span class="subtitle-summary-badge" id="subtitleSummaryBadge">off</span>
-          </summary>
-          <div class="subtitle-body mt-md">
-            <div class="flex-between mb-md">
-              <div class="subtitle-controls gap-sm">
-                <button class="btn btn-sm btn-secondary" id="fetchSubBtn" data-tooltip="Fetch from YouTube">⤓ Fetch</button>
-                <label class="btn btn-sm btn-secondary" for="subFileInput" data-tooltip="Upload SRT or VTT">📁 Upload</label>
-                <input type="file" id="subFileInput" accept=".srt,.vtt,.txt" hidden>
-                <button class="btn btn-sm btn-danger hidden" id="clearSubBtn">✕ Clear</button>
+        <!-- Subtitle Panel -->
+        <div class="subtitle-section mt-md">
+          <details id="subtitleDetails">
+            <summary class="card-title" style="cursor:pointer; margin-bottom: 0;">
+              <span class="icon">💬</span> Subtitles
+              <span class="subtitle-summary-badge" id="subtitleSummaryBadge">off</span>
+            </summary>
+            <div class="subtitle-body mt-md">
+              <div class="flex-between mb-md">
+                <div class="subtitle-controls gap-sm">
+                  <button class="btn btn-sm btn-secondary" id="fetchSubBtn" data-tooltip="Fetch from YouTube">⤓ Fetch</button>
+                  <label class="btn btn-sm btn-secondary" for="subFileInput" data-tooltip="Upload SRT or VTT">📁 Upload</label>
+                  <input type="file" id="subFileInput" accept=".srt,.vtt,.txt" hidden>
+                  <button class="btn btn-sm btn-danger hidden" id="clearSubBtn">✕ Clear</button>
+                </div>
+                <div class="subtitle-status" id="subtitleStatus">No subtitle track loaded — fetch from YouTube or upload an SRT/VTT file.</div>
               </div>
-              <div class="subtitle-status" id="subtitleStatus">No subtitle track loaded — fetch from YouTube or upload an SRT/VTT file.</div>
+              <div class="subtitle-display" id="subtitleDisplay">
+                <div class="subtitle-cue" id="subtitleCue"></div>
+                <div class="subtitle-cue-next" id="subtitleCueNext"></div>
+              </div>
             </div>
-            <div class="subtitle-display" id="subtitleDisplay">
-              <div class="subtitle-cue" id="subtitleCue"></div>
-              <div class="subtitle-cue-next" id="subtitleCueNext"></div>
-            </div>
-          </div>
-        </details>
+          </details>
+        </div>
       </div>
     </div>
 
