@@ -691,7 +691,7 @@
       el.style.width = `${((seg.end - seg.start) / state.duration) * 100}%`;
       el.style.backgroundColor = seg.color;
       el.style.color = seg.color;
-      el.title = `${seg.name} (${formatTime(seg.start)} — ${formatTime(seg.end)})`;
+      el.title = `${seg.name} (${formatTimePrecise(seg.start)} — ${formatTimePrecise(seg.end)})`;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         playSegment(i);
@@ -722,7 +722,12 @@
         <div class="segment-color" style="background:${seg.color}"></div>
         <div class="segment-info">
           <input class="segment-name" value="${escapeHtml(seg.name)}" data-index="${i}" maxlength="50">
-          <div class="segment-time">${formatTime(seg.start)} → ${formatTime(seg.end)} · ${formatDuration(seg.end - seg.start)}</div>
+          <div class="segment-time">
+            <input class="segment-time-input" data-field="start" data-index="${i}" value="${formatTimePrecise(seg.start)}" aria-label="Segment start time">
+            <span class="segment-time-sep">→</span>
+            <input class="segment-time-input" data-field="end" data-index="${i}" value="${formatTimePrecise(seg.end)}" aria-label="Segment end time">
+            <span class="segment-time-dur">· ${formatDuration(seg.end - seg.start)}</span>
+          </div>
         </div>
         <div class="segment-actions">
           <button class="btn btn-icon btn-secondary" data-action="play" data-index="${i}" data-tooltip="Play">▶</button>
@@ -733,7 +738,11 @@
 
       // Click on segment item to play
       el.addEventListener('click', (e) => {
-        if (e.target.closest('.segment-actions') || e.target.closest('.segment-name')) return;
+        if (
+          e.target.closest('.segment-actions') ||
+          e.target.closest('.segment-name') ||
+          e.target.closest('.segment-time')
+        ) return;
         playSegment(i);
       });
 
@@ -747,6 +756,39 @@
         state.segments[idx].name = e.target.value;
         saveSegmentsToStorage();
         renderTimelineSegments();
+      });
+    });
+
+    // Bind segment time edit (start/end)
+    els.segmentList.querySelectorAll('.segment-time-input').forEach(input => {
+      input.addEventListener('change', (e) => {
+        const idx = parseInt(e.target.dataset.index);
+        const field = e.target.dataset.field; // 'start' | 'end'
+        const seg = state.segments[idx];
+        if (!seg) return;
+        const parsed = parseTimeInput(e.target.value.trim());
+        if (parsed === null || parsed < 0) {
+          showToast('Invalid time format. Use M:SS.ss or H:MM:SS.ss', 'error');
+          e.target.value = formatTimePrecise(seg[field]);
+          return;
+        }
+        if (state.duration && parsed > state.duration) {
+          showToast('Time exceeds video duration', 'error');
+          e.target.value = formatTimePrecise(seg[field]);
+          return;
+        }
+        const otherStart = field === 'start' ? parsed : seg.start;
+        const otherEnd = field === 'end' ? parsed : seg.end;
+        if (otherStart >= otherEnd) {
+          showToast('Start must be before end', 'error');
+          e.target.value = formatTimePrecise(seg[field]);
+          return;
+        }
+        seg[field] = parsed;
+        if (state.loopingSegmentIndex === idx) stopSegmentLoop();
+        saveSegmentsToStorage();
+        renderTimelineSegments();
+        renderSegmentList();
       });
     });
 
@@ -819,10 +861,23 @@
   }
 
   function formatDuration(seconds) {
-    if (seconds < 60) return `${Math.round(seconds)}s`;
+    if (seconds < 60) return `${seconds.toFixed(2)}s`;
     const m = Math.floor(seconds / 60);
-    const s = Math.round(seconds % 60);
-    return `${m}m ${s}s`;
+    const s = seconds - m * 60;
+    return `${m}m ${s.toFixed(2)}s`;
+  }
+
+  // Like formatTime but keeps 2 decimal places on the seconds (centiseconds).
+  function formatTimePrecise(seconds) {
+    if (isNaN(seconds) || seconds < 0) return '0:00.00';
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds - h * 3600 - m * 60;
+    const sStr = s.toFixed(2).padStart(5, '0'); // "SS.ss"
+    if (h > 0) {
+      return `${h}:${m.toString().padStart(2, '0')}:${sStr}`;
+    }
+    return `${m}:${sStr}`;
   }
 
   function parseTimeInput(str) {
@@ -905,12 +960,12 @@
   // Segment creation
   els.setStartBtn.addEventListener('click', () => {
     if (state.player) {
-      els.segStartInput.value = formatTime(state.player.getCurrentTime());
+      els.segStartInput.value = formatTimePrecise(state.player.getCurrentTime());
     }
   });
   els.setEndBtn.addEventListener('click', () => {
     if (state.player) {
-      els.segEndInput.value = formatTime(state.player.getCurrentTime());
+      els.segEndInput.value = formatTimePrecise(state.player.getCurrentTime());
     }
   });
   els.addSegmentBtn.addEventListener('click', addSegment);

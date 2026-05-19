@@ -767,6 +767,31 @@ body {
   color: #000;
   font-weight: 700;
   margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.segment-time-input {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: #000;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  width: 9ch;
+  outline: none;
+}
+
+.segment-time-input:hover, .segment-time-input:focus {
+  background: var(--color-warning);
+  outline: 2px solid #000;
+}
+
+.segment-time-sep, .segment-time-dur {
+  user-select: none;
 }
 
 .segment-actions {
