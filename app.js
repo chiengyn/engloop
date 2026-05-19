@@ -1,0 +1,794 @@
+// ========================================
+// EngLoop — YouTube English Learning Controller
+// Core Application Logic
+// ========================================
+
+(function () {
+  'use strict';
+
+  // --- State ---
+  const state = {
+    player: null,
+    videoId: null,
+    duration: 0,
+    isPlaying: false,
+    speed: 1,
+    segments: [],
+    activeSegmentIndex: -1,
+    loopingSegmentIndex: -1,
+    loopCount: 0,       // 0 = infinite
+    loopCurrent: 0,
+    abLoop: { a: null, b: null, active: false },
+    subtitlesEnabled: true,
+    updateInterval: null,
+  };
+
+  // --- Segment Colors ---
+  const SEGMENT_COLORS = [
+    '#0891B2', '#6366F1', '#EC4899', '#F59E0B',
+    '#10B981', '#8B5CF6', '#EF4444', '#14B8A6',
+  ];
+
+  // --- DOM Elements ---
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => document.querySelectorAll(sel);
+
+  const els = {
+    urlInput: $('#urlInput'),
+    loadBtn: $('#loadBtn'),
+    videoWrapper: $('#videoWrapper'),
+    videoPlaceholder: $('#videoPlaceholder'),
+    playerContainer: $('#playerContainer'),
+    timeline: $('#timeline'),
+    timelineProgress: $('#timelineProgress'),
+    timelinePlayhead: $('#timelinePlayhead'),
+    currentTime: $('#currentTime'),
+    totalTime: $('#totalTime'),
+    playPauseBtn: $('#playPauseBtn'),
+    skipBackBtn: $('#skipBackBtn'),
+    skipForwardBtn: $('#skipForwardBtn'),
+    prevSegmentBtn: $('#prevSegmentBtn'),
+    nextSegmentBtn: $('#nextSegmentBtn'),
+    speedSlider: $('#speedSlider'),
+    speedValue: $('#speedValue'),
+    setABtn: $('#setABtn'),
+    setBBtn: $('#setBBtn'),
+    cancelABBtn: $('#cancelABBtn'),
+    abLoopIndicator: $('#abLoopIndicator'),
+    abPointA: $('#abPointA'),
+    abPointB: $('#abPointB'),
+    segStartInput: $('#segStartInput'),
+    segEndInput: $('#segEndInput'),
+    setStartBtn: $('#setStartBtn'),
+    setEndBtn: $('#setEndBtn'),
+    addSegmentBtn: $('#addSegmentBtn'),
+    segmentList: $('#segmentList'),
+    segmentEmpty: $('#segmentEmpty'),
+    toastContainer: $('#toastContainer'),
+  };
+
+  // ========================================
+  // YouTube Player
+  // ========================================
+
+  // The API calls this global function
+  window.onYouTubeIframeAPIReady = function () {
+    // Player will be created when user loads a video
+    console.log('YouTube IFrame API ready');
+    // Check for saved video
+    const savedId = localStorage.getItem('engloop_lastVideoId');
+    if (savedId) {
+      els.urlInput.value = `https://youtube.com/watch?v=${savedId}`;
+    }
+  };
+
+  function extractVideoId(url) {
+    if (!url) return null;
+    // Handle various URL formats
+    const patterns = [
+      /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/v\/)([a-zA-Z0-9_-]{11})/,
+      /^([a-zA-Z0-9_-]{11})$/,
+    ];
+    for (const p of patterns) {
+      const match = url.match(p);
+      if (match) return match[1];
+    }
+    return null;
+  }
+
+  function loadVideo() {
+    const url = els.urlInput.value.trim();
+    const videoId = extractVideoId(url);
+    if (!videoId) {
+      showToast('Invalid YouTube URL. Please paste a valid link.', 'error');
+      return;
+    }
+
+    state.videoId = videoId;
+    localStorage.setItem('engloop_lastVideoId', videoId);
+    loadSegmentsFromStorage();
+
+    // Destroy existing player
+    if (state.player) {
+      state.player.destroy();
+      state.player = null;
+    }
+
+    els.videoPlaceholder.classList.add('hidden');
+
+    // Create new player div
+    els.playerContainer.innerHTML = '<div id="ytPlayer"></div>';
+
+    state.player = new YT.Player('ytPlayer', {
+      videoId: videoId,
+      width: '100%',
+      height: '100%',
+      playerVars: {
+        autoplay: 0,
+        controls: 0,
+        modestbranding: 1,
+        rel: 0,
+        iv_load_policy: 3,
+        cc_load_policy: 1,
+        disablekb: 1,
+        fs: 0,
+        playsinline: 1,
+      },
+      events: {
+        onReady: onPlayerReady,
+        onStateChange: onPlayerStateChange,
+      },
+    });
+  }
+
+  function onPlayerReady(event) {
+    state.duration = state.player.getDuration();
+    els.totalTime.textContent = formatTime(state.duration);
+
+    // Apply saved speed
+    state.player.setPlaybackRate(state.speed);
+
+    // Start update loop
+    startUpdateLoop();
+
+    // Render segments on timeline
+    renderTimelineSegments();
+    renderSegmentList();
+
+    // Enable YouTube's built-in captions
+    enableYouTubeCaptions();
+
+    showToast('Video loaded! Use the controls below to practice.', 'success');
+  }
+
+  function onPlayerStateChange(event) {
+    switch (event.data) {
+      case YT.PlayerState.PLAYING:
+        state.isPlaying = true;
+        els.playPauseBtn.textContent = '⏸';
+        break;
+      case YT.PlayerState.PAUSED:
+        state.isPlaying = false;
+        els.playPauseBtn.textContent = '▶';
+        break;
+      case YT.PlayerState.ENDED:
+        state.isPlaying = false;
+        els.playPauseBtn.textContent = '▶';
+        break;
+    }
+  }
+
+  // ========================================
+  // Update Loop (100ms tick)
+  // ========================================
+
+  function startUpdateLoop() {
+    if (state.updateInterval) clearInterval(state.updateInterval);
+    state.updateInterval = setInterval(updateTick, 100);
+  }
+
+  function updateTick() {
+    if (!state.player || typeof state.player.getCurrentTime !== 'function') return;
+
+    const currentTime = state.player.getCurrentTime();
+    const duration = state.duration || state.player.getDuration();
+
+    if (duration <= 0) return;
+
+    // Update time display
+    els.currentTime.textContent = formatTime(currentTime);
+
+    // Update timeline
+    const progress = (currentTime / duration) * 100;
+    els.timelineProgress.style.width = `${progress}%`;
+    els.timelinePlayhead.style.left = `${progress}%`;
+
+    // AB Loop check
+    if (state.abLoop.active && state.abLoop.a !== null && state.abLoop.b !== null) {
+      if (currentTime >= state.abLoop.b) {
+        state.player.seekTo(state.abLoop.a, true);
+      }
+    }
+
+    // Segment loop check
+    if (state.loopingSegmentIndex >= 0) {
+      const seg = state.segments[state.loopingSegmentIndex];
+      if (seg && currentTime >= seg.end) {
+        if (state.loopCount > 0) {
+          state.loopCurrent++;
+          if (state.loopCurrent >= state.loopCount) {
+            stopSegmentLoop();
+            showToast('Loop completed!', 'success');
+            return;
+          }
+        }
+        state.player.seekTo(seg.start, true);
+      }
+    }
+
+    // Highlight active segment
+    updateActiveSegment(currentTime);
+  }
+
+  function updateActiveSegment(time) {
+    let foundIndex = -1;
+    for (let i = 0; i < state.segments.length; i++) {
+      const seg = state.segments[i];
+      if (time >= seg.start && time < seg.end) {
+        foundIndex = i;
+        break;
+      }
+    }
+
+    if (foundIndex !== state.activeSegmentIndex) {
+      state.activeSegmentIndex = foundIndex;
+      // Update timeline segments
+      $$('.timeline-segment').forEach((el, i) => {
+        el.classList.toggle('active', i === foundIndex);
+      });
+      // Update segment list
+      $$('.segment-item').forEach((el, i) => {
+        el.classList.toggle('active', i === foundIndex);
+      });
+    }
+  }
+
+  // ========================================
+  // Subtitles (YouTube built-in captions)
+  // ========================================
+
+  function enableYouTubeCaptions() {
+    // Use YouTube's built-in caption rendering inside the player.
+    // cc_load_policy: 1 already shows captions by default.
+    // We also try to load the captions module for programmatic control.
+    try {
+      if (state.player && state.player.loadModule) {
+        state.player.loadModule('captions');
+        // Small delay to let the module load before setting options
+        setTimeout(() => {
+          try {
+            state.player.setOption('captions', 'track', { languageCode: 'en' });
+          } catch (e) {
+            // Some videos may not have English captions
+          }
+        }, 1000);
+      }
+    } catch (e) {
+      // Captions module may not be available for all videos
+    }
+
+  }
+
+  function toggleYouTubeCaptions(show) {
+    try {
+      if (state.player && state.player.loadModule) {
+        if (show) {
+          state.player.loadModule('captions');
+          setTimeout(() => {
+            try {
+              state.player.setOption('captions', 'track', { languageCode: 'en' });
+            } catch (e) {}
+          }, 500);
+        } else {
+          state.player.unloadModule('captions');
+        }
+      }
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  // ========================================
+  // Playback Controls
+  // ========================================
+
+  function togglePlayPause() {
+    if (!state.player) return;
+    if (state.isPlaying) {
+      state.player.pauseVideo();
+    } else {
+      state.player.playVideo();
+    }
+  }
+
+  function skip(seconds) {
+    if (!state.player) return;
+    const time = state.player.getCurrentTime();
+    state.player.seekTo(Math.max(0, time + seconds), true);
+  }
+
+  function setSpeed(speed) {
+    speed = Math.round(speed * 100) / 100;
+    speed = Math.max(0.25, Math.min(2, speed));
+    state.speed = speed;
+    els.speedSlider.value = speed;
+    els.speedValue.textContent = `${speed.toFixed(2)}×`;
+
+    // Update slider fill
+    const percent = ((speed - 0.25) / (2 - 0.25)) * 100;
+    els.speedSlider.style.setProperty('--speed-percent', `${percent}%`);
+
+    if (state.player) {
+      state.player.setPlaybackRate(speed);
+    }
+  }
+
+  // ========================================
+  // AB Loop
+  // ========================================
+
+  function setLoopPointA() {
+    if (!state.player) return;
+    state.abLoop.a = state.player.getCurrentTime();
+    els.abPointA.textContent = `A: ${formatTime(state.abLoop.a)}`;
+    els.setABtn.classList.add('active');
+    showToast(`Loop point A set at ${formatTime(state.abLoop.a)}`, 'info');
+
+    if (state.abLoop.b !== null && state.abLoop.a < state.abLoop.b) {
+      activateABLoop();
+    }
+  }
+
+  function setLoopPointB() {
+    if (!state.player) return;
+    state.abLoop.b = state.player.getCurrentTime();
+    els.abPointB.textContent = `B: ${formatTime(state.abLoop.b)}`;
+    els.setBBtn.classList.add('active');
+    showToast(`Loop point B set at ${formatTime(state.abLoop.b)}`, 'info');
+
+    if (state.abLoop.a !== null && state.abLoop.a < state.abLoop.b) {
+      activateABLoop();
+    }
+  }
+
+  function activateABLoop() {
+    state.abLoop.active = true;
+    els.abLoopIndicator.classList.add('active');
+    els.cancelABBtn.classList.remove('hidden');
+    state.player.seekTo(state.abLoop.a, true);
+    if (!state.isPlaying) state.player.playVideo();
+    showToast('A/B Loop active!', 'success');
+  }
+
+  function cancelABLoop() {
+    state.abLoop = { a: null, b: null, active: false };
+    els.abLoopIndicator.classList.remove('active');
+    els.cancelABBtn.classList.add('hidden');
+    els.setABtn.classList.remove('active');
+    els.setBBtn.classList.remove('active');
+    els.abPointA.textContent = 'A: --:--';
+    els.abPointB.textContent = 'B: --:--';
+    showToast('A/B Loop cancelled', 'warning');
+  }
+
+  // ========================================
+  // Segments
+  // ========================================
+
+  function addSegment() {
+    if (!state.player) {
+      showToast('Load a video first!', 'warning');
+      return;
+    }
+
+    const startText = els.segStartInput.value.trim();
+    const endText = els.segEndInput.value.trim();
+
+    if (!startText || !endText) {
+      showToast('Set both start and end times', 'warning');
+      return;
+    }
+
+    const start = parseTimeInput(startText);
+    const end = parseTimeInput(endText);
+
+    if (start === null || end === null) {
+      showToast('Invalid time format. Use M:SS or H:MM:SS', 'error');
+      return;
+    }
+
+    if (start >= end) {
+      showToast('Start time must be before end time', 'error');
+      return;
+    }
+
+    if (end > state.duration) {
+      showToast('End time exceeds video duration', 'error');
+      return;
+    }
+
+    const color = SEGMENT_COLORS[state.segments.length % SEGMENT_COLORS.length];
+    state.segments.push({
+      name: `Segment ${state.segments.length + 1}`,
+      start,
+      end,
+      color,
+    });
+
+    saveSegmentsToStorage();
+    renderTimelineSegments();
+    renderSegmentList();
+
+    // Clear inputs
+    els.segStartInput.value = '';
+    els.segEndInput.value = '';
+
+    showToast('Segment added!', 'success');
+  }
+
+  function deleteSegment(index) {
+    if (state.loopingSegmentIndex === index) {
+      stopSegmentLoop();
+    }
+    state.segments.splice(index, 1);
+    saveSegmentsToStorage();
+    renderTimelineSegments();
+    renderSegmentList();
+    showToast('Segment deleted', 'warning');
+  }
+
+  function playSegment(index) {
+    const seg = state.segments[index];
+    if (!seg || !state.player) return;
+    state.player.seekTo(seg.start, true);
+    if (!state.isPlaying) state.player.playVideo();
+  }
+
+  function startSegmentLoop(index, count = 0) {
+    // Stop any existing loops
+    stopSegmentLoop();
+    cancelABLoop();
+
+    state.loopingSegmentIndex = index;
+    state.loopCount = count;
+    state.loopCurrent = 0;
+
+    const seg = state.segments[index];
+    state.player.seekTo(seg.start, true);
+    if (!state.isPlaying) state.player.playVideo();
+
+    renderSegmentList();
+    showToast(
+      count > 0 ? `Looping segment ${count} times` : 'Looping segment (infinite)',
+      'success'
+    );
+  }
+
+  function stopSegmentLoop() {
+    state.loopingSegmentIndex = -1;
+    state.loopCount = 0;
+    state.loopCurrent = 0;
+    renderSegmentList();
+  }
+
+  function jumpToSegment(direction) {
+    if (!state.player || state.segments.length === 0) return;
+    const time = state.player.getCurrentTime();
+
+    // Sort segments by start time
+    const sorted = state.segments.map((s, i) => ({ ...s, idx: i })).sort((a, b) => a.start - b.start);
+
+    if (direction === 'next') {
+      const next = sorted.find(s => s.start > time + 0.5);
+      if (next) {
+        state.player.seekTo(next.start, true);
+        if (!state.isPlaying) state.player.playVideo();
+      }
+    } else {
+      const prev = sorted.filter(s => s.start < time - 0.5).pop();
+      if (prev) {
+        state.player.seekTo(prev.start, true);
+        if (!state.isPlaying) state.player.playVideo();
+      }
+    }
+  }
+
+  // ========================================
+  // Rendering
+  // ========================================
+
+  function renderTimelineSegments() {
+    // Remove existing segment bars
+    $$('.timeline-segment').forEach(el => el.remove());
+
+    if (!state.duration) return;
+
+    state.segments.forEach((seg, i) => {
+      const el = document.createElement('div');
+      el.className = 'timeline-segment';
+      el.style.left = `${(seg.start / state.duration) * 100}%`;
+      el.style.width = `${((seg.end - seg.start) / state.duration) * 100}%`;
+      el.style.backgroundColor = seg.color;
+      el.style.color = seg.color;
+      el.title = `${seg.name} (${formatTime(seg.start)} — ${formatTime(seg.end)})`;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        playSegment(i);
+      });
+      els.timeline.appendChild(el);
+    });
+  }
+
+  function renderSegmentList() {
+    // Clear non-empty indicator
+    const items = els.segmentList.querySelectorAll('.segment-item');
+    items.forEach(el => el.remove());
+
+    if (state.segments.length === 0) {
+      els.segmentEmpty.classList.remove('hidden');
+      return;
+    }
+
+    els.segmentEmpty.classList.add('hidden');
+
+    state.segments.forEach((seg, i) => {
+      const el = document.createElement('div');
+      el.className = 'segment-item';
+      if (i === state.activeSegmentIndex) el.classList.add('active');
+      if (i === state.loopingSegmentIndex) el.classList.add('looping');
+
+      el.innerHTML = `
+        <div class="segment-color" style="background:${seg.color}"></div>
+        <div class="segment-info">
+          <input class="segment-name" value="${escapeHtml(seg.name)}" data-index="${i}" maxlength="50">
+          <div class="segment-time">${formatTime(seg.start)} → ${formatTime(seg.end)} · ${formatDuration(seg.end - seg.start)}</div>
+        </div>
+        <div class="segment-actions">
+          <button class="btn btn-icon btn-secondary" data-action="play" data-index="${i}" data-tooltip="Play">▶</button>
+          <button class="btn btn-icon ${i === state.loopingSegmentIndex ? 'btn-primary' : 'btn-secondary'}" data-action="loop" data-index="${i}" data-tooltip="Loop">🔁</button>
+          <button class="btn btn-icon btn-secondary" data-action="delete" data-index="${i}" data-tooltip="Delete" style="color:var(--color-danger)">✕</button>
+        </div>
+      `;
+
+      // Click on segment item to play
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('.segment-actions') || e.target.closest('.segment-name')) return;
+        playSegment(i);
+      });
+
+      els.segmentList.appendChild(el);
+    });
+
+    // Bind segment name edit
+    els.segmentList.querySelectorAll('.segment-name').forEach(input => {
+      input.addEventListener('change', (e) => {
+        const idx = parseInt(e.target.dataset.index);
+        state.segments[idx].name = e.target.value;
+        saveSegmentsToStorage();
+        renderTimelineSegments();
+      });
+    });
+
+    // Bind action buttons
+    els.segmentList.querySelectorAll('[data-action]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const action = btn.dataset.action;
+        const idx = parseInt(btn.dataset.index);
+        switch (action) {
+          case 'play':
+            playSegment(idx);
+            break;
+          case 'loop':
+            if (state.loopingSegmentIndex === idx) {
+              stopSegmentLoop();
+            } else {
+              // Prompt for loop count
+              const countStr = prompt('How many times to loop? (0 or empty = infinite)', '0');
+              const count = parseInt(countStr) || 0;
+              startSegmentLoop(idx, count);
+            }
+            break;
+          case 'delete':
+            deleteSegment(idx);
+            break;
+        }
+      });
+    });
+  }
+
+  // ========================================
+  // Storage
+  // ========================================
+
+  function saveSegmentsToStorage() {
+    if (!state.videoId) return;
+    localStorage.setItem(`engloop_segments_${state.videoId}`, JSON.stringify(state.segments));
+  }
+
+  function loadSegmentsFromStorage() {
+    if (!state.videoId) return;
+    const data = localStorage.getItem(`engloop_segments_${state.videoId}`);
+    if (data) {
+      try {
+        state.segments = JSON.parse(data);
+      } catch (e) {
+        state.segments = [];
+      }
+    } else {
+      state.segments = [];
+    }
+    state.loopingSegmentIndex = -1;
+    state.activeSegmentIndex = -1;
+  }
+
+  // ========================================
+  // Utilities
+  // ========================================
+
+  function formatTime(seconds) {
+    if (isNaN(seconds) || seconds < 0) return '0:00';
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+    if (h > 0) {
+      return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    }
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  }
+
+  function formatDuration(seconds) {
+    if (seconds < 60) return `${Math.round(seconds)}s`;
+    const m = Math.floor(seconds / 60);
+    const s = Math.round(seconds % 60);
+    return `${m}m ${s}s`;
+  }
+
+  function parseTimeInput(str) {
+    if (!str) return null;
+    const parts = str.split(':').map(Number);
+    if (parts.some(isNaN)) return null;
+
+    if (parts.length === 3) {
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    } else if (parts.length === 2) {
+      return parts[0] * 60 + parts[1];
+    } else if (parts.length === 1) {
+      return parts[0];
+    }
+    return null;
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function showToast(message, type = 'info') {
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.textContent = message;
+    els.toastContainer.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateX(40px)';
+      toast.style.transition = 'all 0.3s ease-in';
+      setTimeout(() => toast.remove(), 300);
+    }, 3000);
+  }
+
+  // ========================================
+  // Event Listeners
+  // ========================================
+
+  // Load video
+  els.loadBtn.addEventListener('click', loadVideo);
+  els.urlInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') loadVideo();
+  });
+
+  // Playback
+  els.playPauseBtn.addEventListener('click', togglePlayPause);
+  els.skipBackBtn.addEventListener('click', () => skip(-5));
+  els.skipForwardBtn.addEventListener('click', () => skip(5));
+  els.prevSegmentBtn.addEventListener('click', () => jumpToSegment('prev'));
+  els.nextSegmentBtn.addEventListener('click', () => jumpToSegment('next'));
+
+  // Speed slider
+  els.speedSlider.addEventListener('input', (e) => {
+    setSpeed(parseFloat(e.target.value));
+  });
+
+  // Speed markers (click to set speed)
+  $$('.speed-markers span').forEach(marker => {
+    marker.addEventListener('click', () => {
+      setSpeed(parseFloat(marker.dataset.speed));
+    });
+  });
+
+  // AB Loop
+  els.setABtn.addEventListener('click', setLoopPointA);
+  els.setBBtn.addEventListener('click', setLoopPointB);
+  els.cancelABBtn.addEventListener('click', cancelABLoop);
+
+  // Segment creation
+  els.setStartBtn.addEventListener('click', () => {
+    if (state.player) {
+      els.segStartInput.value = formatTime(state.player.getCurrentTime());
+    }
+  });
+  els.setEndBtn.addEventListener('click', () => {
+    if (state.player) {
+      els.segEndInput.value = formatTime(state.player.getCurrentTime());
+    }
+  });
+  els.addSegmentBtn.addEventListener('click', addSegment);
+
+  // Timeline click to seek
+  els.timeline.addEventListener('click', (e) => {
+    if (!state.player || !state.duration) return;
+    const rect = els.timeline.getBoundingClientRect();
+    const fraction = (e.clientX - rect.left) / rect.width;
+    const time = fraction * state.duration;
+    state.player.seekTo(time, true);
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    // Don't trigger shortcuts when typing in inputs
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    switch (e.key) {
+      case ' ':
+        e.preventDefault();
+        togglePlayPause();
+        break;
+      case '[':
+        e.preventDefault();
+        setSpeed(state.speed - 0.25);
+        break;
+      case ']':
+        e.preventDefault();
+        setSpeed(state.speed + 0.25);
+        break;
+      case 'ArrowLeft':
+        e.preventDefault();
+        skip(-5);
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        skip(5);
+        break;
+      case 'a':
+      case 'A':
+        e.preventDefault();
+        setLoopPointA();
+        break;
+      case 'b':
+      case 'B':
+        e.preventDefault();
+        setLoopPointB();
+        break;
+      case 'Escape':
+        e.preventDefault();
+        cancelABLoop();
+        if (state.loopingSegmentIndex >= 0) stopSegmentLoop();
+        break;
+    }
+  });
+
+  // Initialize speed display
+  setSpeed(1);
+
+})();
