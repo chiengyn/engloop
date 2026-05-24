@@ -24,7 +24,14 @@
     subtitleSource: null,      // 'youtube' | 'upload' | null
     subtitleCueIndex: -1,
     pendingSegmentStart: null,
+    recordingSegmentIndex: -1,
+    recordings: {},
   };
+
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let recordingChunks = [];
+  let recordingAudio = null;
 
   // --- Segment Colors ---
   const SEGMENT_COLORS = [
@@ -120,6 +127,9 @@
     localStorage.setItem('engloop_lastVideoId', videoId);
     loadSegmentsFromStorage();
     setSubtitleCues([], null);
+    if (state.recordingSegmentIndex >= 0) stopRecording();
+    state.recordings = {};
+    state.recordingSegmentIndex = -1;
 
     // Destroy existing player
     if (state.player) {
@@ -637,6 +647,16 @@
     if (state.loopingSegmentIndex === index) {
       stopSegmentLoop();
     }
+    if (state.recordingSegmentIndex === index) stopRecording();
+    delete state.recordings[index];
+    const rekeyed = {};
+    for (const k in state.recordings) {
+      const ki = parseInt(k);
+      if (ki > index) rekeyed[ki - 1] = state.recordings[k];
+      else rekeyed[ki] = state.recordings[k];
+    }
+    state.recordings = rekeyed;
+    if (state.recordingSegmentIndex > index) state.recordingSegmentIndex--;
     state.segments.splice(index, 1);
     saveSegmentsToStorage();
     renderTimelineSegments();
@@ -675,6 +695,68 @@
     state.loopCount = 0;
     state.loopCurrent = 0;
     renderSegmentList();
+  }
+
+  // --- Voice Recording ---
+
+  function startRecording(segmentIndex) {
+    if (state.recordingSegmentIndex >= 0) {
+      stopRecording();
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('Microphone not available (requires HTTPS)', 'error');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+      mediaStream = stream;
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : undefined;
+      mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+      recordingChunks = [];
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordingChunks.push(e.data); };
+      mediaRecorder.onstop = () => finalizeRecording(segmentIndex);
+      mediaRecorder.start();
+      state.recordingSegmentIndex = segmentIndex;
+      renderSegmentList();
+      showToast('Recording…', 'info');
+    }).catch(() => {
+      showToast('Microphone access denied', 'error');
+    });
+  }
+
+  function stopRecording() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      mediaRecorder.stop();
+    }
+    if (mediaStream) {
+      mediaStream.getTracks().forEach(t => t.stop());
+      mediaStream = null;
+    }
+  }
+
+  function finalizeRecording(segmentIndex) {
+    const blob = new Blob(recordingChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+    state.recordings[segmentIndex] = blob;
+    recordingChunks = [];
+    mediaRecorder = null;
+    state.recordingSegmentIndex = -1;
+    renderSegmentList();
+    showToast('Recording saved', 'success');
+  }
+
+  function playRecording(segmentIndex) {
+    if (recordingAudio) {
+      recordingAudio.pause();
+      recordingAudio = null;
+    }
+    const blob = state.recordings[segmentIndex];
+    if (!blob) { showToast('No recording for this segment', 'warning'); return; }
+    const url = URL.createObjectURL(blob);
+    recordingAudio = new Audio(url);
+    recordingAudio.onended = () => { URL.revokeObjectURL(url); recordingAudio = null; };
+    recordingAudio.play();
   }
 
   function jumpToSegment(direction) {
@@ -742,7 +824,10 @@
       el.className = 'segment-item';
       if (i === state.activeSegmentIndex) el.classList.add('active');
       if (i === state.loopingSegmentIndex) el.classList.add('looping');
+      if (i === state.recordingSegmentIndex) el.classList.add('recording');
 
+      const isRec = i === state.recordingSegmentIndex;
+      const hasRec = !!state.recordings[i];
       el.innerHTML = `
         <div class="segment-color" style="background:${seg.color}"></div>
         <div class="segment-info">
@@ -757,6 +842,8 @@
         <div class="segment-actions">
           <button class="btn btn-icon btn-secondary" data-action="play" data-index="${i}" data-tooltip="Play">▶</button>
           <button class="btn btn-icon ${i === state.loopingSegmentIndex ? 'btn-primary' : 'btn-secondary'}" data-action="loop" data-index="${i}" data-tooltip="Loop">🔁</button>
+          <button class="btn btn-icon btn-rec ${isRec ? 'recording' : 'btn-secondary'}" data-action="record" data-index="${i}" data-tooltip="${isRec ? 'Stop' : 'Record'}">${isRec ? '⏹' : '🎙'}</button>
+          <button class="btn btn-icon ${hasRec ? 'btn-secondary' : 'btn-disabled'}" data-action="play-recording" data-index="${i}" data-tooltip="Play Recording" ${hasRec ? '' : 'disabled'}>🔊</button>
           <button class="btn btn-icon btn-secondary" data-action="delete" data-index="${i}" data-tooltip="Delete" style="color:var(--color-danger)">✕</button>
         </div>
       `;
@@ -839,6 +926,13 @@
             break;
           case 'delete':
             deleteSegment(idx);
+            break;
+          case 'record':
+            if (state.recordingSegmentIndex === idx) stopRecording();
+            else startRecording(idx);
+            break;
+          case 'play-recording':
+            playRecording(idx);
             break;
         }
       });
@@ -1113,8 +1207,22 @@
         break;
       case 'Escape':
         e.preventDefault();
-        if (state.loopingSegmentIndex >= 0) stopSegmentLoop();
+        if (state.recordingSegmentIndex >= 0) stopRecording();
+        else if (state.loopingSegmentIndex >= 0) stopSegmentLoop();
         else if (state.pendingSegmentStart !== null) cancelPendingSegment();
+        break;
+      case 'r':
+        e.preventDefault();
+        if (state.activeSegmentIndex >= 0) {
+          if (state.recordingSegmentIndex === state.activeSegmentIndex) stopRecording();
+          else startRecording(state.activeSegmentIndex);
+        }
+        break;
+      case 'p':
+        e.preventDefault();
+        if (state.activeSegmentIndex >= 0 && state.recordings[state.activeSegmentIndex]) {
+          playRecording(state.activeSegmentIndex);
+        }
         break;
     }
   });

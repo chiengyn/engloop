@@ -816,6 +816,30 @@ body {
   box-shadow: var(--shadow-md);
 }
 
+.segment-actions .btn-rec.recording {
+  background: var(--color-danger);
+  color: #fff;
+  border-color: #000;
+  animation: recPulse 1s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  0%, 100% { box-shadow: var(--shadow-sm); }
+  50% { box-shadow: 0 0 0 4px rgba(255, 46, 99, 0.4), var(--shadow-sm); }
+}
+
+.segment-item.recording {
+  border-color: var(--color-danger);
+}
+
+.btn-disabled,
+.btn-disabled:hover {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
 .segment-empty {
   text-align: center;
   padding: var(--space-2xl);
