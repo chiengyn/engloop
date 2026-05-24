@@ -718,6 +718,7 @@
       mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordingChunks.push(e.data); };
       mediaRecorder.onstop = () => finalizeRecording(segmentIndex);
       mediaRecorder.start();
+      if (state.player && state.isPlaying) state.player.pauseVideo();
       state.recordingSegmentIndex = segmentIndex;
       renderSegmentList();
       showToast('Recording…', 'info');
@@ -918,10 +919,7 @@
             if (state.loopingSegmentIndex === idx) {
               stopSegmentLoop();
             } else {
-              // Prompt for loop count
-              const countStr = prompt('How many times to loop? (0 or empty = infinite)', '0');
-              const count = parseInt(countStr) || 0;
-              startSegmentLoop(idx, count);
+              startSegmentLoop(idx, 0);
             }
             break;
           case 'delete':
