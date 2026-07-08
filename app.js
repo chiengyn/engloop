@@ -60,8 +60,7 @@
     skipForwardBtn: $('#skipForwardBtn'),
     prevSegmentBtn: $('#prevSegmentBtn'),
     nextSegmentBtn: $('#nextSegmentBtn'),
-    speedSlider: $('#speedSlider'),
-    speedValue: $('#speedValue'),
+    speedInput: $('#speedInput'),
     markSegmentBtn: $('#markSegmentBtn'),
     markSegmentLabel: $('#markSegmentLabel'),
     markPendingLabel: $('#markPendingLabel'),
@@ -559,12 +558,7 @@
     speed = Math.round(speed * 100) / 100;
     speed = Math.max(0.25, Math.min(2, speed));
     state.speed = speed;
-    els.speedSlider.value = speed;
-    els.speedValue.textContent = `${speed.toFixed(2)}×`;
-
-    // Update slider fill
-    const percent = ((speed - 0.25) / (2 - 0.25)) * 100;
-    els.speedSlider.style.setProperty('--speed-percent', `${percent}%`);
+    els.speedInput.value = speed.toFixed(2);
 
     if (state.player) {
       state.player.setPlaybackRate(speed);
@@ -1129,9 +1123,14 @@
   els.prevSegmentBtn.addEventListener('click', () => jumpToSegment('prev'));
   els.nextSegmentBtn.addEventListener('click', () => jumpToSegment('next'));
 
-  // Speed slider
-  els.speedSlider.addEventListener('input', (e) => {
-    setSpeed(parseFloat(e.target.value));
+  // Speed input (manual entry)
+  els.speedInput.addEventListener('change', (e) => {
+    const value = parseFloat(e.target.value);
+    if (isNaN(value)) {
+      els.speedInput.value = state.speed.toFixed(2);
+      return;
+    }
+    setSpeed(value);
   });
 
   // Speed markers (click to set speed)

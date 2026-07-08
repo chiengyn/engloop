@@ -141,8 +141,11 @@
       <!-- Speed -->
       <div class="speed-control mt-lg">
         <label>Speed</label>
-        <div class="speed-slider-container">
-          <input type="range" class="speed-slider" id="speedSlider" min="0.25" max="2" step="0.1" value="1">
+        <div class="speed-input-container">
+          <div class="speed-input-row">
+            <input type="number" class="speed-input" id="speedInput" min="0.25" max="2" step="0.1" value="1.00">
+            <span class="speed-suffix">×</span>
+          </div>
           <div class="speed-markers">
             <span data-speed="0.25">0.25×</span>
             <span data-speed="0.5">0.5×</span>
@@ -154,7 +157,6 @@
             <span data-speed="2">2×</span>
           </div>
         </div>
-        <span class="speed-value" id="speedValue">1.00×</span>
       </div>
 
     </div>
