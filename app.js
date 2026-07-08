@@ -1189,11 +1189,11 @@
         break;
       case '[':
         e.preventDefault();
-        setSpeed(state.speed - 0.25);
+        setSpeed(state.speed - 0.1);
         break;
       case ']':
         e.preventDefault();
-        setSpeed(state.speed + 0.25);
+        setSpeed(state.speed + 0.1);
         break;
       case 'ArrowLeft':
         e.preventDefault();
